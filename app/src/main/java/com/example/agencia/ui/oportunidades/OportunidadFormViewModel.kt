@@ -4,10 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.agencia.data.AppDatabase
-import com.example.agencia.data.repository.ContactoRepository
-import com.example.agencia.data.repository.OportunidadRepository
-import com.example.agencia.data.repository.OrganizacionRepository
-import com.example.agencia.data.repository.UsuarioRepository
+import com.example.agencia.repository.ContactoRepository
+import com.example.agencia.repository.OportunidadRepository
+import com.example.agencia.repository.OrganizacionRepository
+import com.example.agencia.repository.UsuarioRepository
 import com.example.agencia.model.Oportunidad
 import com.example.agencia.session.SessionManager
 import com.example.agencia.util.DateUtils
@@ -21,14 +21,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.example.agencia.model.Roles
+import com.example.agencia.model.Usuario
+import kotlinx.coroutines.flow.flow
 
 class OportunidadFormViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
-    private val oportunidadRepo = OportunidadRepository(db.oportunidadDao())
-    private val organizacionRepo = OrganizacionRepository(db.organizacionDao())
-    private val contactoRepo = ContactoRepository(db.contactoDao())
-    private val usuarioRepo = UsuarioRepository(db.usuarioDao())
+    private val oportunidadRepo = OportunidadRepository()
+    private val organizacionRepo = OrganizacionRepository()
+    private val contactoRepo = ContactoRepository()
+    private val usuarioRepo = UsuarioRepository()
 
     private val _uiState = MutableStateFlow(OportunidadFormUiState())
     val uiState: StateFlow<OportunidadFormUiState> = _uiState.asStateFlow()
@@ -39,10 +42,26 @@ class OportunidadFormViewModel(application: Application) : AndroidViewModel(appl
 
     private fun cargarListasBase() {
         viewModelScope.launch {
+            // Convertimos la llamada suspend de Retrofit en un Flow<List<Usuario>> para que combine() funcione
+            val ejecutivosFlow = flow {
+                val resultado = usuarioRepo.obtenerEjecutivos()
+                val listaUsuarios = resultado.getOrDefault(emptyList()).map { res ->
+                    Usuario(
+                        id = res.id.toInt(),
+                        nombre = res.nombre,
+                        apellido = "",
+                        correo = res.email,
+                        password = "",
+                        rol = Roles.EJECUTIVO
+                    )
+                }
+                emit(listaUsuarios)
+            }
+
             combine(
                 SessionManager.currentUser,
                 organizacionRepo.obtenerTodas(),
-                usuarioRepo.obtenerEjecutivos()
+                ejecutivosFlow
             ) { usuario, orgs, ejecutivos ->
                 val esSupervisor = usuario?.esSupervisor == true
                 val ejecutivoDefecto = if (!esSupervisor) usuario?.id else null

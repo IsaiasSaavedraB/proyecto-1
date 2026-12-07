@@ -4,8 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.agencia.data.AppDatabase
-import com.example.agencia.data.repository.OportunidadRepository
-import com.example.agencia.data.repository.SeguimientoRepository
+import com.example.agencia.repository.OportunidadRepository
+import com.example.agencia.repository.SeguimientoRepository
 import com.example.agencia.session.SessionManager
 import com.example.agencia.util.validarTransicionEstado
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,8 +18,8 @@ import kotlinx.coroutines.launch
 class OportunidadDetailViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
-    private val oportunidadRepository = OportunidadRepository(db.oportunidadDao())
-    private val seguimientoRepository = SeguimientoRepository(db.seguimientoDao())
+    private val oportunidadRepository = OportunidadRepository()
+    private val seguimientoRepository = SeguimientoRepository()
 
     private val _uiState = MutableStateFlow(OportunidadDetailUiState())
     val uiState: StateFlow<OportunidadesDetailUiStateWrapper> = MutableStateFlow(OportunidadesDetailUiStateWrapper(_uiState)).asStateFlow()

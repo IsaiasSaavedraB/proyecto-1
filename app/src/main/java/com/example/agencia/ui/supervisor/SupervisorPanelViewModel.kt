@@ -4,22 +4,26 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.agencia.data.AppDatabase
-import com.example.agencia.data.repository.OportunidadRepository
-import com.example.agencia.data.repository.UsuarioRepository
+import com.example.agencia.model.Roles
+import com.example.agencia.model.Usuario
 import com.example.agencia.model.relations.OportunidadConDetalles
+import com.example.agencia.repository.OportunidadRepository
+import com.example.agencia.repository.UsuarioRepository
 import com.example.agencia.session.SessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class SupervisorPanelViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
-    private val oportunidadRepo = OportunidadRepository(db.oportunidadDao())
-    private val usuarioRepo = UsuarioRepository(db.usuarioDao())
+    private val oportunidadRepo = OportunidadRepository()
+    // 1. Sin db.usuarioDao()
+    private val usuarioRepo = UsuarioRepository()
 
     private val _uiState = MutableStateFlow(SupervisorPanelUiState())
     val uiState: StateFlow<SupervisorPanelUiState> = _uiState.asStateFlow()
@@ -30,9 +34,25 @@ class SupervisorPanelViewModel(application: Application) : AndroidViewModel(appl
 
     private fun cargarDatos() {
         viewModelScope.launch {
+            // 2. Convertimos el Result de Retrofit en un Flow<List<Usuario>> para combine()
+            val ejecutivosFlow = flow {
+                val resultado = usuarioRepo.obtenerEjecutivos()
+                val listaUsuarios = resultado.getOrDefault(emptyList()).map { res ->
+                    Usuario(
+                        id = res.id.toInt(),
+                        nombre = res.nombre,
+                        apellido = "",
+                        correo = res.email,
+                        password = "",
+                        rol = Roles.EJECUTIVO
+                    )
+                }
+                emit(listaUsuarios)
+            }
+
             combine(
                 SessionManager.currentUser,
-                usuarioRepo.obtenerEjecutivos(),
+                ejecutivosFlow,
                 oportunidadRepo.obtenerTodasConDetalles()
             ) { usuario, ejecutivos, oportunidades ->
                 val esSupervisor = usuario?.esSupervisor == true
@@ -79,7 +99,6 @@ class SupervisorPanelViewModel(application: Application) : AndroidViewModel(appl
         _uiState.update { it.copy(ejecutivoSeleccionadoId = ejecutivoId) }
     }
 
-    // Requirement 1: Supervisor Assignment / Reassignment
     fun reasignarOportunidad() {
         val opItem = _uiState.value.oportunidadParaReasignar ?: return
         val nuevoEjecutivoId = _uiState.value.ejecutivoSeleccionadoId

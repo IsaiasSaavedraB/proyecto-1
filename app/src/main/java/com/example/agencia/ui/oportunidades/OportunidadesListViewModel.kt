@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.agencia.data.AppDatabase
-import com.example.agencia.data.repository.OportunidadRepository
+import com.example.agencia.repository.OportunidadRepository
 import com.example.agencia.session.SessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +22,7 @@ data class FiltrosOportunidades(
 class OportunidadesListViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
-    private val oportunidadRepository = OportunidadRepository(db.oportunidadDao())
+    private val oportunidadRepository = OportunidadRepository()
 
     private val _filtros = MutableStateFlow(FiltrosOportunidades())
 

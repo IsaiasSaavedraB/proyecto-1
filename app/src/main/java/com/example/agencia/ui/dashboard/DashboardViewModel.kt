@@ -4,22 +4,21 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.agencia.data.AppDatabase
-import com.example.agencia.data.repository.OportunidadRepository
-import com.example.agencia.data.repository.SeguimientoRepository
+import com.example.agencia.repository.OportunidadRepository
+import com.example.agencia.repository.SeguimientoRepository
 import com.example.agencia.session.SessionManager
 import com.example.agencia.util.DateUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class DashboardViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
-    private val oportunidadRepository = OportunidadRepository(db.oportunidadDao())
-    private val seguimientoRepository = SeguimientoRepository(db.seguimientoDao())
+    private val oportunidadRepository = OportunidadRepository()
+    private val seguimientoRepository = SeguimientoRepository()
 
     private val _uiState = MutableStateFlow(DashboardUiState())
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()

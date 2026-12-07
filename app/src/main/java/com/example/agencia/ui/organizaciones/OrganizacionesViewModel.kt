@@ -4,8 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.agencia.data.AppDatabase
-import com.example.agencia.data.repository.ContactoRepository
-import com.example.agencia.data.repository.OrganizacionRepository
+import com.example.agencia.repository.ContactoRepository
+import com.example.agencia.repository.OrganizacionRepository
 import com.example.agencia.model.Contacto
 import com.example.agencia.model.Organizacion
 import com.example.agencia.util.validarCorreo
@@ -22,8 +22,8 @@ import kotlinx.coroutines.launch
 class OrganizacionesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
-    private val orgRepo = OrganizacionRepository(db.organizacionDao())
-    private val contactoRepo = ContactoRepository(db.contactoDao())
+    private val orgRepo = OrganizacionRepository()
+    private val contactoRepo = ContactoRepository()
 
     private val _uiState = MutableStateFlow(OrganizacionesUiState())
     val uiState: StateFlow<OrganizacionesUiState> = _uiState.asStateFlow()
@@ -68,7 +68,7 @@ class OrganizacionesViewModel(application: Application) : AndroidViewModel(appli
             it.copy(
                 errorNombreOrg = errNombre,
                 errorRutOrg = errRut,
-                mensajeErrorRut = if (errRut) "RUT inválido. Ejemplo: 76.123.456-7" else null,
+                mensajeErrorRut = if (errRut) "RUT inválido. Ejemplo: 76.123.456-0" else null,
                 errorTelefonoOrg = errTel
             )
         }
