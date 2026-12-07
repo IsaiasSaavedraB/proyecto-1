@@ -7,6 +7,7 @@ import com.example.agencia.network.RetrofitClient
 
 class UsuarioRepository {
 
+
     suspend fun registrar(nombre: String, correo: String, password: String): Result<UsuarioResponse> {
         return try {
             val response = RetrofitClient.api.registrarUsuario(
@@ -15,11 +16,11 @@ class UsuarioRepository {
             if (response.isSuccessful && response.body() != null) {
                 Result.success(response.body()!!)
             } else {
-                val msg = if (response.code() == 409) "El correo ya está registrado" else "Error al registrar (${response.code()})"
-                Result.failure(Exception(msg))
+                val errorBody = response.errorBody()?.string() ?: "Sin detalle"
+                Result.failure(Exception("HTTP ${response.code()}: $errorBody"))
             }
         } catch (e: Exception) {
-            Result.failure(Exception("Sin conexión con el servidor: ${e.javaClass.simpleName} - ${e.message}"))
+            Result.failure(Exception("${e.javaClass.simpleName}: ${e.message}"))
         }
     }
 
@@ -63,4 +64,5 @@ class UsuarioRepository {
             Result.failure(e)
         }
     }
+
 }
