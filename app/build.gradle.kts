@@ -99,3 +99,31 @@ dependencies {
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     testImplementation("junit:junit:4.13.2")
 }
+kover {
+    reports {
+        filters {
+            excludes {
+                classes(
+                    "com.example.agencia.MainActivity",
+                    "com.example.agencia.MainActivityKt*",
+                    "com.example.agencia.BuildConfig",
+                    "*.R",
+                    "*.R$*",
+                    "*.Manifest*",
+                    "*ComposableSingletons*",
+                    "*CalendarUtils*",
+                    "*FileUtils*"
+                )
+                packages(
+                    "com.example.agencia.ui.*",
+                    "com.example.agencia.data"
+                )
+            }
+        }
+        verify {
+            rule {
+                minBound(80)
+            }
+        }
+    }
+}

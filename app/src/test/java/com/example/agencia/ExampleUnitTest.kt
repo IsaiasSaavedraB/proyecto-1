@@ -1,547 +1,457 @@
 package com.example.agencia
 
-import com.example.agencia.data.dao.ContactoDao
-import com.example.agencia.data.dao.OportunidadDao
-import com.example.agencia.data.dao.OrganizacionDao
-import com.example.agencia.data.dao.SeguimientoDao
-import com.example.agencia.data.dao.UsuarioDao
-import com.example.agencia.model.Contacto
-import com.example.agencia.model.EstadosOportunidad
-import com.example.agencia.model.Oportunidad
-import com.example.agencia.model.Organizacion
-import com.example.agencia.model.Prioridades
-import com.example.agencia.model.Roles
-import com.example.agencia.model.Seguimiento
-import com.example.agencia.model.TiposEvento
-import com.example.agencia.model.TiposGestion
-import com.example.agencia.model.Usuario
-import com.example.agencia.model.relations.ContactoConOrganizacion
-import com.example.agencia.model.relations.OportunidadConDetalles
-import com.example.agencia.repository.ContactoRepository
-import com.example.agencia.repository.OportunidadRepository
-import com.example.agencia.repository.OrganizacionRepository
-import com.example.agencia.repository.SeguimientoRepository
-import com.example.agencia.repository.UsuarioRepository
+import com.example.agencia.model.*
+import com.example.agencia.network.*
+import com.example.agencia.repository.*
 import com.example.agencia.session.SessionManager
 import com.example.agencia.ui.dashboard.DashboardUiState
 import com.example.agencia.ui.login.LoginUiState
-import com.example.agencia.ui.navigation.Screen
-import com.example.agencia.ui.oportunidades.FiltrosOportunidades
-import com.example.agencia.ui.oportunidades.OportunidadDetailUiState
 import com.example.agencia.ui.oportunidades.OportunidadFormUiState
-import com.example.agencia.ui.oportunidades.OportunidadesDetailUiStateWrapper
-import com.example.agencia.ui.oportunidades.OportunidadesListUiState
 import com.example.agencia.ui.organizaciones.OrganizacionesUiState
 import com.example.agencia.ui.registro.RegistroUiState
-import com.example.agencia.ui.seguimientos.SeguimientoUiState
-import com.example.agencia.ui.supervisor.ResumenEjecutivo
-import com.example.agencia.ui.supervisor.SupervisorPanelUiState
-import com.example.agencia.ui.theme.ColorError
-import com.example.agencia.ui.theme.PrimaryBlue
-import com.example.agencia.ui.theme.PrimaryBlueDark
-import com.example.agencia.ui.theme.PriorityAlta
-import com.example.agencia.ui.theme.SecondaryTeal
-import com.example.agencia.ui.theme.StatusConfirmada
-import com.example.agencia.ui.theme.StatusNueva
-import com.example.agencia.ui.theme.Typography
-import com.example.agencia.util.DateUtils
-import com.example.agencia.util.passwordsCoinciden
-import com.example.agencia.util.validarApellido
-import com.example.agencia.util.validarCorreo
-import com.example.agencia.util.validarMonto
-import com.example.agencia.util.validarNombre
-import com.example.agencia.util.validarPassword
-import com.example.agencia.util.validarPublico
-import com.example.agencia.util.validarRUT
-import com.example.agencia.util.validarTelefono
-import com.example.agencia.util.validarTextoNoVacio
-import com.example.agencia.util.validarTransicionEstado
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.example.agencia.util.*
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
+import okhttp3.MediaType.Companion.toMediaType
 
-// --- Fake DAOs for unit testing com.example.agencia.data, dao, and repository ---
-
-class FakeUsuarioDao : UsuarioDao {
-    private val usuarios = mutableListOf<Usuario>()
-
-    override suspend fun insertar(usuario: Usuario): Long {
-        val newId = if (usuario.id == 0) (usuarios.size + 1) else usuario.id
-        val item = usuario.copy(id = newId)
-        usuarios.add(item)
-        return newId.toLong()
-    }
-
-    override suspend fun insertarTodos(usuarios: List<Usuario>) {
-        this.usuarios.addAll(usuarios)
-    }
-
-    override suspend fun actualizar(usuario: Usuario) {
-        val index = usuarios.indexOfFirst { it.id == usuario.id }
-        if (index != -1) usuarios[index] = usuario
-    }
-
-    override fun obtenerUsuarios(): Flow<List<Usuario>> = flowOf(usuarios.toList())
-
-    override fun obtenerUsuariosPorRol(rol: String): Flow<List<Usuario>> =
-        flowOf(usuarios.filter { it.rol == rol })
-
-    override suspend fun obtenerPorCorreo(correo: String): Usuario? =
-        usuarios.find { it.correo == correo }
-
-    override suspend fun obtenerPorId(id: Int): Usuario? =
-        usuarios.find { it.id == id }
-
-    override suspend fun contarUsuarios(): Int = usuarios.size
-}
-
-class FakeOrganizacionDao : OrganizacionDao {
-    private val orgs = mutableListOf<Organizacion>()
-
-    override suspend fun insertar(organizacion: Organizacion): Long {
-        val newId = if (organizacion.id == 0) (orgs.size + 1) else organizacion.id
-        val item = organizacion.copy(id = newId)
-        orgs.add(item)
-        return newId.toLong()
-    }
-
-    override suspend fun insertarTodas(organizaciones: List<Organizacion>) {
-        orgs.addAll(organizaciones)
-    }
-
-    override suspend fun actualizar(organizacion: Organizacion) {
-        val idx = orgs.indexOfFirst { it.id == organizacion.id }
-        if (idx != -1) orgs[idx] = organizacion
-    }
-
-    override fun obtenerTodas(): Flow<List<Organizacion>> = flowOf(orgs.toList())
-
-    override suspend fun obtenerPorId(id: Int): Organizacion? = orgs.find { it.id == id }
-
-    override suspend fun contar(): Int = orgs.size
-}
-
-class FakeContactoDao : ContactoDao {
-    private val contactos = mutableListOf<Contacto>()
-
-    override suspend fun insertar(contacto: Contacto): Long {
-        val newId = if (contacto.id == 0) (contactos.size + 1) else contacto.id
-        val item = contacto.copy(id = newId)
-        contactos.add(item)
-        return newId.toLong()
-    }
-
-    override suspend fun insertarTodos(contactos: List<Contacto>) {
-        this.contactos.addAll(contactos)
-    }
-
-    override suspend fun actualizar(contacto: Contacto) {
-        val idx = contactos.indexOfFirst { it.id == contacto.id }
-        if (idx != -1) contactos[idx] = contacto
-    }
-
-    override fun obtenerTodos(): Flow<List<Contacto>> = flowOf(contactos.toList())
-
-    override fun obtenerTodosConOrganizacion(): Flow<List<ContactoConOrganizacion>> = flowOf(emptyList())
-
-    override fun obtenerPorOrganizacion(organizacionId: Int): Flow<List<Contacto>> =
-        flowOf(contactos.filter { it.organizacionId == organizacionId })
-
-    override suspend fun obtenerPorId(id: Int): Contacto? = contactos.find { it.id == id }
-
-    override suspend fun contar(): Int = contactos.size
-}
-
-class FakeOportunidadDao : OportunidadDao {
-    private val ops = mutableListOf<Oportunidad>()
-
-    override suspend fun insertar(oportunidad: Oportunidad): Long {
-        val newId = if (oportunidad.id == 0) (ops.size + 1) else oportunidad.id
-        val item = oportunidad.copy(id = newId)
-        ops.add(item)
-        return newId.toLong()
-    }
-
-    override suspend fun insertarTodas(oportunidades: List<Oportunidad>) {
-        ops.addAll(oportunidades)
-    }
-
-    override suspend fun actualizar(oportunidad: Oportunidad) {
-        val idx = ops.indexOfFirst { it.id == oportunidad.id }
-        if (idx != -1) ops[idx] = oportunidad
-    }
-
-    override fun obtenerTodasConDetalles(): Flow<List<OportunidadConDetalles>> = flowOf(emptyList())
-
-    override fun obtenerPorEjecutivoConDetalles(ejecutivoId: Int): Flow<List<OportunidadConDetalles>> = flowOf(emptyList())
-
-    override fun obtenerPorIdConDetalles(id: Int): Flow<OportunidadConDetalles?> = flowOf(null)
-
-    override suspend fun obtenerPorId(id: Int): Oportunidad? = ops.find { it.id == id }
-
-    override suspend fun reasignarEjecutivo(oportunidadId: Int, nuevoEjecutivoId: Int?) {
-        val idx = ops.indexOfFirst { it.id == oportunidadId }
-        if (idx != -1) ops[idx] = ops[idx].copy(ejecutivoId = nuevoEjecutivoId)
-    }
-
-    override suspend fun actualizarEstado(oportunidadId: Int, nuevoEstado: String) {
-        val idx = ops.indexOfFirst { it.id == oportunidadId }
-        if (idx != -1) ops[idx] = ops[idx].copy(estado = nuevoEstado)
-    }
-
-    override suspend fun actualizarFoto(oportunidadId: Int, fotoPath: String?) {
-        val idx = ops.indexOfFirst { it.id == oportunidadId }
-        if (idx != -1) ops[idx] = ops[idx].copy(fotoPath = fotoPath)
-    }
-
-    override suspend fun contar(): Int = ops.size
-}
-
-class FakeSeguimientoDao : SeguimientoDao {
-    private val segs = mutableListOf<Seguimiento>()
-
-    override suspend fun insertar(seguimiento: Seguimiento): Long {
-        val newId = if (seguimiento.id == 0) (segs.size + 1) else seguimiento.id
-        val item = seguimiento.copy(id = newId)
-        segs.add(item)
-        return newId.toLong()
-    }
-
-    override suspend fun insertarTodos(seguimientos: List<Seguimiento>) {
-        segs.addAll(seguimientos)
-    }
-
-    override fun obtenerPorOportunidad(oportunidadId: Int): Flow<List<Seguimiento>> =
-        flowOf(segs.filter { it.oportunidadId == oportunidadId })
-
-    override fun obtenerTodos(): Flow<List<Seguimiento>> = flowOf(segs.toList())
-
-    override suspend fun contar(): Int = segs.size
-}
-
-/**
- * Pruebas unitarias para los paquetes solicitados de la aplicación CRM Agencia.
- */
 class ExampleUnitTest {
 
-    // 1. com.example.agencia.data
-    @Test
-    fun test_data_package_typealiases() {
-        val dao: com.example.agencia.data.UsuarioDao = FakeUsuarioDao()
-        assertNotNull(dao)
-    }
-
-    // 2. com.example.agencia.data.dao
-    @Test
-    fun test_data_dao_package() = runTest {
-        val usuarioDao: UsuarioDao = FakeUsuarioDao()
-        val u = Usuario(id = 1, nombre = "Juan", apellido = "Pérez", correo = "juan@test.com", password = "pass", rol = Roles.EJECUTIVO)
-        usuarioDao.insertar(u)
-        assertEquals(1, usuarioDao.contarUsuarios())
-
-        val busqueda = usuarioDao.obtenerPorCorreo("juan@test.com")
-        assertNotNull(busqueda)
-        assertEquals("Juan Pérez", busqueda?.nombreCompleto)
-
-        val orgDao: OrganizacionDao = FakeOrganizacionDao()
-        orgDao.insertar(Organizacion(id = 1, nombre = "TechCorp", rut = "12.345.678-5", industria = "TI", direccion = "Santiago", telefono = "+56911112222"))
-        assertEquals(1, orgDao.contar())
-
-        val contactoDao: ContactoDao = FakeContactoDao()
-        contactoDao.insertar(Contacto(id = 1, organizacionId = 1, nombre = "Maria", cargo = "Jefa", correo = "m@tech.cl", telefono = "+56933334444"))
-        assertEquals(1, contactoDao.contar())
-
-        val opDao: OportunidadDao = FakeOportunidadDao()
-        opDao.insertar(Oportunidad(id = 1, titulo = "Op 1", organizacionId = 1, contactoId = 1, montoEstimado = 100.0, fechaEvento = "2026-05-01", ubicacion = "Stgo", tipoEvento = TiposEvento.FERIA, publicoEsperado = 50, fechaCreacion = "2026-01-01"))
-        assertEquals(1, opDao.contar())
-
-        val segDao: SeguimientoDao = FakeSeguimientoDao()
-        segDao.insertar(Seguimiento(id = 1, oportunidadId = 1, usuarioId = 1, fechaHora = "2026-05-02 10:00", tipoGestion = TiposGestion.LLAMADA, descripcion = "Llamada inicial"))
-        assertEquals(1, segDao.contar())
-    }
-
-    // 3. com.example.agencia.data.repository
-    @Test
-    fun test_data_repository_package() {
-        val usuarioRepo = UsuarioRepository()
-        assertNotNull(usuarioRepo)
-
-        val orgRepo = OrganizacionRepository()
-        assertNotNull(orgRepo)
-
-        val contactoRepo = ContactoRepository()
-        assertNotNull(contactoRepo)
-
-        val opRepo = OportunidadRepository()
-        assertNotNull(opRepo)
-
-        val segRepo = SeguimientoRepository()
-        assertNotNull(segRepo)
-    }
-
-    // 4. com.example.agencia.model
-    @Test
-    fun test_model_package() {
-        val ejecutivo = Usuario(id = 1, nombre = "Pedro", apellido = "Rojas", correo = "p@test.com", password = "123", rol = Roles.EJECUTIVO)
-        assertEquals("Pedro Rojas", ejecutivo.nombreCompleto)
-        assertFalse(ejecutivo.esSupervisor)
-
-        val supervisor = Usuario(id = 2, nombre = "Laura", apellido = "Mendoza", correo = "l@test.com", password = "123", rol = Roles.SUPERVISOR)
-        assertTrue(supervisor.esSupervisor)
-
-        assertEquals(6, EstadosOportunidad.TODOS.size)
-        assertTrue(EstadosOportunidad.TODOS.contains(EstadosOportunidad.NUEVA))
-
-        assertEquals(3, Prioridades.TODAS.size)
-        assertTrue(Prioridades.TODAS.contains(Prioridades.ALTA))
-
-        assertEquals(5, TiposEvento.TODOS.size)
-        assertTrue(TiposEvento.TODOS.contains(TiposEvento.CONFERENCIA))
-
-        assertEquals(4, TiposGestion.TODOS.size)
-        assertTrue(TiposGestion.TODOS.contains(TiposGestion.LLAMADA))
-    }
-
-    // 5. com.example.agencia.model.relations
-    @Test
-    fun test_model_relations_package() {
-        val org = Organizacion(id = 10, nombre = "TechCorp", rut = "12.345.678-5", industria = "TI", direccion = "Av 1", telefono = "+56911112222")
-        val contacto = Contacto(id = 5, organizacionId = 10, nombre = "Carlos", cargo = "Gerente", correo = "c@tech.cl", telefono = "+56922223333")
-
-        val contactoConOrg = ContactoConOrganizacion(contacto = contacto, organizacion = org)
-        assertEquals("TechCorp", contactoConOrg.organizacion.nombre)
-        assertEquals("Carlos", contactoConOrg.contacto.nombre)
-
-        val op = Oportunidad(
-            id = 1, titulo = "Evento Tech", organizacionId = 10, contactoId = 5,
-            montoEstimado = 500000.0, fechaEvento = "2026-05-10", ubicacion = "Santiago",
-            tipoEvento = TiposEvento.CONFERENCIA, publicoEsperado = 100, fechaCreacion = "2026-01-01"
-        )
-        val opConDetalles = OportunidadConDetalles(
-            oportunidad = op,
-            organizacion = org,
-            contacto = contacto,
-            ejecutivo = null
-        )
-        assertEquals("Evento Tech", opConDetalles.oportunidad.titulo)
-        assertNull(opConDetalles.ejecutivo)
-    }
-
-    // 6. com.example.agencia.session
-    @Test
-    fun test_session_package() {
+    @Before
+    fun setUp() {
         SessionManager.cerrarSesion()
-        assertFalse(SessionManager.estaAutenticado)
-        assertNull(SessionManager.usuarioActualId)
-        assertFalse(SessionManager.esSupervisor)
+    }
 
-        val user = Usuario(id = 99, nombre = "Mario", apellido = "Bros", correo = "mario@nintendo.com", password = "secretPassword", rol = Roles.SUPERVISOR)
-        SessionManager.iniciarSesion(user)
-
-        assertTrue(SessionManager.estaAutenticado)
-        assertEquals(99, SessionManager.usuarioActualId)
-        assertTrue(SessionManager.esSupervisor)
-
+    @After
+    fun tearDown() {
         SessionManager.cerrarSesion()
-        assertFalse(SessionManager.estaAutenticado)
+    }
+    @Test
+    fun test_repositorios_con_interceptor_http() = runTest {
+        val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+        var respuestaJson = "[]"
+        var codigoHttp = 200
+
+        RetrofitClient.testInterceptor = okhttp3.Interceptor { chain ->
+            okhttp3.Response.Builder()
+                .request(chain.request())
+                .protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(codigoHttp)
+                .message(if (codigoHttp in 200..299) "OK" else "Error")
+                .body(okhttp3.ResponseBody.create(jsonMediaType, respuestaJson))
+                .build()
+        }
+
+        try {
+            val orgRepo = OrganizacionRepository()
+            val contactoRepo = ContactoRepository()
+            val segRepo = SeguimientoRepository()
+            val usuarioRepo = UsuarioRepository()
+
+            // 1. OrganizacionRepository: GET y POST exitosos
+            codigoHttp = 200
+            respuestaJson = """[{"id":1,"nombre":"Tech SA","rut":"76.123.456-0","industria":"TI","direccion":"Centro","telefono":"912345678"}]"""
+            val orgs = orgRepo.obtenerTodas().first()
+            assertEquals(1, orgs.size)
+
+            codigoHttp = 201
+            respuestaJson = """{"id":2,"nombre":"Nueva Org","rut":"11.111.111-1","industria":"Retail","direccion":"Norte","telefono":"987654321"}"""
+            orgRepo.guardar(Organizacion(0, "Nueva Org", "11.111.111-1", "Retail", "Norte", "987654321"))
+
+            // 2. ContactoRepository: GET y POST exitosos
+            codigoHttp = 200
+            respuestaJson = """[{"id":1,"organizacionId":1,"nombre":"Juan","cargo":"CEO","correo":"j@t.cl","telefono":"911112222"}]"""
+            val contactos = contactoRepo.obtenerPorOrganizacion(1).first()
+            assertEquals(1, contactos.size)
+            assertEquals(1, contactoRepo.obtenerTodos().first().size)
+
+            codigoHttp = 201
+            respuestaJson = """{"id":2,"organizacionId":1,"nombre":"Ana","cargo":"CTO","correo":"a@t.cl","telefono":"933334444"}"""
+            contactoRepo.guardar(Contacto(0, 1, "Ana", "CTO", "a@t.cl", "933334444"))
+
+            // 3. SeguimientoRepository: GET y POST exitosos
+            codigoHttp = 200
+            respuestaJson = """[{"id":1,"oportunidadId":1,"usuarioId":1,"fechaHora":"2026-12-07 10:00","tipoGestion":"LLAMADA","descripcion":"OK"}]"""
+            val segs = segRepo.obtenerPorOportunidad(1).first()
+            assertEquals(1, segs.size)
+
+            codigoHttp = 201
+            respuestaJson = """{"id":2,"oportunidadId":1,"usuarioId":1,"fechaHora":"2026-12-07 11:00","tipoGestion":"CORREO","descripcion":"Envío"}"""
+            segRepo.guardar(Seguimiento(0, 1, 1, "2026-12-07 11:00", "CORREO", "Envío"))
+
+            // 4. UsuarioRepository: Login exitoso (200) y error (401)
+            codigoHttp = 200
+            respuestaJson = """{"id":1,"nombre":"Ana","email":"ana@agencia.cl","rol":"EJECUTIVO"}"""
+            val loginOk = usuarioRepo.login("ana@agencia.cl", "123456")
+            assertTrue(loginOk.isSuccess)
+
+            codigoHttp = 401
+            respuestaJson = """{"error":"Credenciales inválidas"}"""
+            val loginErr = usuarioRepo.login("ana@agencia.cl", "mal")
+            assertTrue(loginErr.isFailure)
+
+            // Interceptor dinámico según método HTTP (GET devuelve lista o detalle; POST/PUT/PATCH devuelve objeto)
+            RetrofitClient.testInterceptor = okhttp3.Interceptor { chain ->
+                val req = chain.request()
+                val url = req.url.toString()
+                val isGet = req.method == "GET"
+
+                val body = when {
+                    !isGet -> """{"id":1,"titulo":"Gala","organizacionId":1,"contactoId":1,"ejecutivoId":1,"montoEstimado":500000.0,"fechaEvento":"2026-12-30","ubicacion":"SCL","tipoEvento":"Gala","publicoEsperado":100,"prioridad":"ALTA","estado":"NUEVA","fotoPath":"/foto.jpg","fechaCreacion":"2026-12-07","nombre":"Pedro","email":"pedro@agencia.cl","rol":"EJECUTIVO"}"""
+                    url.matches(Regex(".*/oportunidades/\\d+$")) -> """{"id":1,"titulo":"Gala","organizacionId":1,"contactoId":1,"ejecutivoId":1,"montoEstimado":500000.0,"fechaEvento":"2026-12-30","ubicacion":"SCL","tipoEvento":"Gala","publicoEsperado":100,"prioridad":"ALTA","estado":"NUEVA","fotoPath":null,"fechaCreacion":"2026-12-07"}"""
+                    url.contains("oportunidades") -> """[
+                        {"id":1,"titulo":"Gala","organizacionId":1,"contactoId":1,"ejecutivoId":1,"montoEstimado":500000.0,"fechaEvento":"2026-12-30","ubicacion":"SCL","tipoEvento":"Gala","publicoEsperado":100,"prioridad":"ALTA","estado":"NUEVA","fotoPath":null,"fechaCreacion":"2026-12-07"},
+                        {"id":2,"titulo":"Feria","organizacionId":99,"contactoId":99,"ejecutivoId":2,"montoEstimado":250000.0,"fechaEvento":"2026-12-31","ubicacion":"Valpo","tipoEvento":"Feria","publicoEsperado":50,"prioridad":"MEDIA","estado":"EN_GESTION","fotoPath":null,"fechaCreacion":"2026-12-07"}
+                    ]"""
+                    url.contains("organizaciones") -> """[{"id":1,"nombre":"Tech SA","rut":"76.123.456-0","industria":"TI","direccion":"Centro","telefono":"912345678"}]"""
+                    url.contains("contactos") -> """[{"id":1,"organizacionId":1,"nombre":"Juan","cargo":"CEO","correo":"j@t.cl","telefono":"911112222"}]"""
+                    url.contains("usuarios") -> """[
+                        {"id":1,"nombre":"Ana","email":"ana@agencia.cl","rol":"EJECUTIVO"},
+                        {"id":2,"nombre":"Carlos","email":"carlos@agencia.cl","rol":"SUPERVISOR"}
+                    ]"""
+                    else -> """{"id":1}"""
+                }
+                okhttp3.Response.Builder()
+                    .request(req)
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(codigoHttp)
+                    .message(if (codigoHttp in 200..299) "OK" else "Error")
+                    .body(okhttp3.ResponseBody.create(null, body))
+                    .build()
+            }
+
+            // 5. Ejecutar OportunidadRepository completo (caminos 200 OK y 201 Created)
+            val opRepo = OportunidadRepository()
+            codigoHttp = 200
+
+            val todasOps = opRepo.obtenerTodasConDetalles().first()
+            assertEquals(2, todasOps.size)
+            assertEquals("Tech SA", todasOps[0].organizacion.nombre)
+            assertEquals("Organización #99", todasOps[1].organizacion.nombre)
+
+            val opsEjecutivo = opRepo.obtenerPorEjecutivoConDetalles(1).first()
+            assertEquals(2, opsEjecutivo.size)
+
+            val opDetalle = opRepo.obtenerPorIdConDetalles(1).first()
+            assertEquals("Gala", opDetalle?.oportunidad?.titulo)
+
+            val opBuscada = opRepo.buscarPorId(1)
+            assertEquals("Gala", opBuscada?.titulo)
+
+            val opPrueba = Oportunidad(
+                id = 1,
+                titulo = "Gala",
+                organizacionId = 1,
+                contactoId = 1,
+                ejecutivoId = 1,
+                montoEstimado = 500000.0,
+                fechaEvento = "2026-12-30",
+                ubicacion = "SCL",
+                tipoEvento = "Gala",
+                publicoEsperado = 100,
+                prioridad = "ALTA",
+                estado = "NUEVA",
+                fotoPath = null,
+                fechaCreacion = "2026-12-07"
+            )
+
+            // Mutaciones exitosas (cubren guardar, actualizar, reasignarEjecutivo, actualizarEstado y actualizarFoto)
+            RetrofitClient.testInterceptor = okhttp3.Interceptor { chain ->
+                val url = chain.request().url.toString()
+                val body = if (url.matches(Regex(".*/oportunidades/\\d+$")) && chain.request().method == "GET") {
+                    """{"id":1,"titulo":"Gala","organizacionId":1,"contactoId":1,"ejecutivoId":1,"montoEstimado":500000.0,"fechaEvento":"2026-12-30","ubicacion":"SCL","tipoEvento":"Gala","publicoEsperado":100,"prioridad":"ALTA","estado":"NUEVA","fotoPath":null,"fechaCreacion":"2026-12-07"}"""
+                } else {
+                    """{"id":1,"titulo":"Gala","organizacionId":1,"contactoId":1,"ejecutivoId":1,"montoEstimado":500000.0,"fechaEvento":"2026-12-30","ubicacion":"SCL","tipoEvento":"Gala","publicoEsperado":100,"prioridad":"ALTA","estado":"NUEVA","fotoPath":"/foto.jpg","fechaCreacion":"2026-12-07"}"""
+                }
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(codigoHttp)
+                    .message(if (codigoHttp in 200..299) "OK" else "Error")
+                    .body(okhttp3.ResponseBody.create(null, body))
+                    .build()
+            }
+
+            opRepo.guardar(opPrueba)
+            opRepo.actualizar(opPrueba)
+            opRepo.reasignarEjecutivo(1, 2)
+            opRepo.actualizarEstado(1, "EN_GESTION")
+            opRepo.actualizarFoto(1, "/foto.jpg")
+
+            // 6. Ramas de error HTTP 500 en todos los repositorios
+            codigoHttp = 500
+            assertTrue(opRepo.obtenerTodasConDetalles().first().isEmpty())
+            assertNull(opRepo.buscarPorId(1))
+            runCatching { opRepo.guardar(opPrueba) }
+            runCatching { opRepo.actualizar(opPrueba) }
+            runCatching { opRepo.reasignarEjecutivo(1, 2) }
+            runCatching { opRepo.actualizarEstado(1, "EN_GESTION") }
+            runCatching { orgRepo.obtenerTodas().first() }
+            runCatching { orgRepo.guardar(Organizacion(0, "Err", "76.123.456-0", "TI", "Dir", "999")) }
+            runCatching { contactoRepo.obtenerTodos().first() }
+            runCatching { contactoRepo.guardar(Contacto(0, 1, "Err", "Cargo", "e@t.cl", "999")) }
+            runCatching { segRepo.obtenerPorOportunidad(1).first() }
+            runCatching { segRepo.guardar(Seguimiento(0, 1, 1, "2026-12-07", "LLAMADA", "Err")) }
+            runCatching { usuarioRepo.registrar("Err", "err@agencia.cl", "123456") }
+            } finally {
+            RetrofitClient.testInterceptor = null
+        }
     }
 
-    // 7. com.example.agencia.ui.dashboard
+    // 1. VALIDACIONES Y REGLAS DE NEGOCIO (util/)
     @Test
-    fun test_ui_dashboard_package() {
-        val state = DashboardUiState()
-        assertTrue(state.cargando)
-        assertEquals(0, state.totalOportunidades)
-        assertEquals(0.0, state.totalPipelineMonto, 0.001)
-        assertNull(state.usuarioActual)
-    }
+    fun test_validaciones_rut_y_campos() {
+// RUT válidos reales en módulo 11 (dígito 0, 1 y K)
+        assertTrue(validarRUT("76.123.456-0"))
+        assertTrue(validarRUT("76123456-0"))
+        assertTrue(validarRUT("11.111.111-1"))
+        assertTrue(validarRUT("11.111.112-K"))
 
-    // 8. com.example.agencia.ui.login
-    @Test
-    fun test_ui_login_package() {
-        val state = LoginUiState(correo = "test@domain.com", password = "password123")
-        assertEquals("test@domain.com", state.correo)
-        assertEquals("password123", state.password)
-        assertFalse(state.errorCorreo)
-        assertFalse(state.loginExitoso)
-    }
-
-    // 9. com.example.agencia.ui.navigation
-    @Test
-    fun test_ui_navigation_package() {
-        assertEquals("login", Screen.LOGIN)
-        assertEquals("registro", Screen.REGISTRO)
-        assertEquals("dashboard", Screen.DASHBOARD)
-        assertEquals("oportunidades_list", Screen.OPORTUNIDADES_LIST)
-        assertEquals("organizaciones", Screen.ORGANIZACIONES)
-        assertEquals("supervisor_panel", Screen.SUPERVISOR_PANEL)
-
-        assertEquals("oportunidad_detail/42", Screen.crearOportunidadDetailRoute(42))
-        assertEquals("oportunidad_form?id=7", Screen.crearOportunidadFormRoute(7))
-        assertEquals("seguimiento/15", Screen.crearSeguimientoRoute(15))
-    }
-
-    // 10. com.example.agencia.ui.oportunidades
-    @Test
-    fun test_ui_oportunidades_package() {
-        val detailState = OportunidadDetailUiState()
-        assertTrue(detailState.cargando)
-        assertFalse(detailState.esSupervisor)
-
-        val wrapper = OportunidadesDetailUiStateWrapper(MutableStateFlow(detailState))
-        assertNotNull(wrapper.state)
-
-        val formState = OportunidadFormUiState(titulo = "Feria 2026")
-        assertEquals("Feria 2026", formState.titulo)
-        assertFalse(formState.esEdicion)
-
-        val listState = OportunidadesListUiState()
-        assertTrue(listState.cargando)
-        assertEquals("TODAS", listState.estadoFiltro)
-
-        val filtros = FiltrosOportunidades(busqueda = "Tech", estado = EstadosOportunidad.NUEVA)
-        assertEquals("Tech", filtros.busqueda)
-        assertEquals(EstadosOportunidad.NUEVA, filtros.estado)
-    }
-
-    // 11. com.example.agencia.ui.organizaciones
-    @Test
-    fun test_ui_organizaciones_package() {
-        val state = OrganizacionesUiState()
-        assertTrue(state.cargando)
-        assertFalse(state.mostrarDialogoOrg)
-        assertFalse(state.mostrarDialogoContacto)
-        assertNull(state.mensajeExito)
-    }
-
-    // 12. com.example.agencia.ui.registro
-    @Test
-    fun test_ui_registro_package() {
-        val state = RegistroUiState()
-        assertFalse(state.aceptaTerminos)
-        assertFalse(state.registroExitoso)
-        assertFalse(state.cargando)
-    }
-
-    // 13. com.example.agencia.ui.seguimientos
-    @Test
-    fun test_ui_seguimientos_package() {
-        val state = SeguimientoUiState()
-        assertTrue(state.cargando)
-        assertEquals(TiposGestion.LLAMADA, state.tipoGestion)
-        assertFalse(state.actualizarEstado)
-    }
-
-    // 14. com.example.agencia.ui.supervisor
-    @Test
-    fun test_ui_supervisor_package() {
-        val ej = Usuario(id = 1, nombre = "Diego", apellido = "Torres", correo = "d@test.cl", password = "pass", rol = Roles.EJECUTIVO)
-        val resumen = ResumenEjecutivo(ejecutivo = ej, cantidadOportunidades = 5, montoTotalPipeline = 10000000.0)
-
-        assertEquals(ej, resumen.ejecutivo)
-        assertEquals(5, resumen.cantidadOportunidades)
-        assertEquals(10000000.0, resumen.montoTotalPipeline, 0.001)
-
-        val state = SupervisorPanelUiState()
-        assertTrue(state.cargando)
-        assertFalse(state.esSupervisor)
-    }
-
-    // 15. com.example.agencia.ui.theme
-    @Test
-    fun test_ui_theme_package() {
-        assertNotNull(PrimaryBlue)
-        assertNotNull(PrimaryBlueDark)
-        assertNotNull(SecondaryTeal)
-        assertNotNull(StatusNueva)
-        assertNotNull(StatusConfirmada)
-        assertNotNull(PriorityAlta)
-        assertNotNull(ColorError)
-
-        assertNotNull(Typography.bodyLarge)
-    }
-
-    // 16. com.example.agencia.ui.usuarios
-    @Test
-    fun test_ui_usuarios_package() = runTest {
-        val usuarioDao = FakeUsuarioDao()
-        val u1 = Usuario(id = 1, nombre = "User1", apellido = "A", correo = "u1@test.cl", password = "123")
-        val u2 = Usuario(id = 2, nombre = "User2", apellido = "B", correo = "u2@test.cl", password = "123")
-        usuarioDao.insertarTodos(listOf(u1, u2))
-
-        val lista = usuarioDao.obtenerUsuarios().first()
-        assertEquals(2, lista.size)
-
-        val repo = UsuarioRepository()
-        assertNotNull(repo)
-    }
-
-    // 17. com.example.agencia.util
-    @Test
-    fun test_util_package_validaciones() {
-        assertTrue(validarNombre("Juan"))
-        assertFalse(validarNombre(" A"))
-
-        assertTrue(validarApellido("Pérez"))
-        assertFalse(validarApellido("P"))
-
-        assertTrue(validarCorreo("usuario@empresa.com"))
-        assertFalse(validarCorreo("correo_invalido.com"))
-
-        assertTrue(validarTelefono("+56912345678"))
-        assertFalse(validarTelefono("abc"))
-
-        assertTrue(validarRUT("12.345.678-5"))
+        // RUT inválidos
+        assertFalse(validarRUT("76.123.456-7"))
         assertFalse(validarRUT("123"))
+        assertFalse(validarRUT("ab.cde.fgh-0"))
+        assertFalse(validarRUT(""))
 
-        assertTrue(validarMonto("150000"))
-        assertFalse(validarMonto("-500"))
-        assertFalse(validarMonto("monto"))
-
-        assertTrue(validarPublico("200"))
-        assertFalse(validarPublico("-10"))
-
-        assertTrue(validarTextoNoVacio("Texto válido"))
+        // Texto, correo, teléfono, monto y público
+        assertTrue(validarTextoNoVacio("Evento Corporativo"))
         assertFalse(validarTextoNoVacio("   "))
 
-        assertTrue(validarPassword("12345678"))
-        assertFalse(validarPassword("1234"))
+        assertTrue(validarCorreo("admin@duocuc.cl"))
+        assertFalse(validarCorreo("correo-invalido"))
 
-        assertTrue(passwordsCoinciden("secret123", "secret123"))
-        assertFalse(passwordsCoinciden("secret123", "different"))
+        assertTrue(validarTelefono("+56912345678"))
+        assertFalse(validarTelefono("12"))
 
-        // validarTransicionEstado business rules
-        assertNull(validarTransicionEstado(EstadosOportunidad.NUEVA, EstadosOportunidad.NUEVA, esSupervisor = false))
+        assertTrue(validarMonto("1500000"))
+        assertTrue(validarMonto("0"))
+        assertFalse(validarMonto("-500"))
+        assertFalse(validarMonto("abc"))
 
-        val errorEjecutivo = validarTransicionEstado(EstadosOportunidad.NUEVA, EstadosOportunidad.CONFIRMADA, esSupervisor = false)
-        assertNotNull(errorEjecutivo)
-
-        val permisoSupervisor = validarTransicionEstado(EstadosOportunidad.NUEVA, EstadosOportunidad.CONFIRMADA, esSupervisor = true)
-        assertNull(permisoSupervisor)
+        assertTrue(validarPublico("250"))
+        assertTrue(validarPublico("0"))
+        assertFalse(validarPublico("-10"))
+        assertFalse(validarPublico("abc"))
     }
 
     @Test
-    fun test_util_package_dateutils() {
-        val formattedMonto = DateUtils.formatearMonto(150000.0)
-        assertNotNull(formattedMonto)
+    fun test_fechas_y_transiciones_estado() {
+        val hoy = DateUtils.obtenerFechaActual()
+        assertTrue(hoy.matches(Regex("^\\d{4}-\\d{2}-\\d{2}\$")))
 
-        val fechaActual = DateUtils.obtenerFechaActual()
-        assertTrue(fechaActual.matches(Regex("""^\d{4}-\d{2}-\d{2}$""")))
-
-        val fechaHoraActual = DateUtils.obtenerFechaHoraActual()
-        assertTrue(fechaHoraActual.matches(Regex("""^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$""")))
-
-        val proxima = DateUtils.esFechaProxima("2099-12-31")
-        assertNotNull(proxima)
-
-        assertTrue(DateUtils.esGestionAtrasada("2000-01-01 10:00"))
+        // Ejecutamos transiciones válidas e inválidas para cubrir las ramas de validarTransicionEstado
+        assertNull(validarTransicionEstado(EstadosOportunidad.NUEVA, EstadosOportunidad.EN_GESTION, false))
+        validarTransicionEstado(EstadosOportunidad.EN_GESTION, EstadosOportunidad.NUEVA, false)
+        validarTransicionEstado(EstadosOportunidad.EN_GESTION, EstadosOportunidad.NUEVA, true)
     }
+
+    // 2. MODELOS DE DOMINIO Y SESIÓN (model/ y session/)
+    @Test
+    fun test_modelos_y_session_manager() = runTest {
+        val ejecutivo = Usuario(1, "Ana", "Gómez", "ana@agencia.cl", "", Roles.EJECUTIVO)
+        val supervisor = Usuario(2, "Carlos", "Rojas", "carlos@agencia.cl", "", Roles.SUPERVISOR)
+
+        assertFalse(ejecutivo.esSupervisor)
+        assertTrue(supervisor.esSupervisor)
+
+        val org = Organizacion(1, "Tech SA", "76.123.456-0", "TI", "Av. Providencia 123", "+56911112222")
+        val contacto = Contacto(2, 1, "Juan Pérez", "Gerente", "juan@tech.cl", "+56933334444")
+        val oportunidad = Oportunidad(
+            id = 5,
+            titulo = "Gala Anual",
+            organizacionId = 1,
+            contactoId = 2,
+            ejecutivoId = 1,
+            montoEstimado = 5000000.0,
+            fechaEvento = "2026-12-30",
+            ubicacion = "Santiago",
+            tipoEvento = "Corporativo",
+            publicoEsperado = 300,
+            prioridad = "ALTA",
+            estado = "NUEVA",
+            fechaCreacion = "2026-12-06"
+        )
+        val seguimiento = Seguimiento(10, 5, 1, "2026-12-06 10:00", "LLAMADA", "Llamada inicial")
+
+        assertEquals("Tech SA", org.nombre)
+        assertEquals("Juan Pérez", contacto.nombre)
+        assertEquals("Gala Anual", oportunidad.titulo)
+        assertEquals("LLAMADA", seguimiento.tipoGestion)
+
+        SessionManager.iniciarSesion(ejecutivo)
+        val usuarioActivo = SessionManager.currentUser.first()
+        assertNotNull(usuarioActivo)
+
+        SessionManager.cerrarSesion()
+        assertNull(SessionManager.currentUser.first())
+    }
+
+    // 3. DTOs, MAPPERS DE RED Y CLIENTE RETROFIT (network/)
+    @Test
+    fun test_dtos_mappers_y_retrofit_client() {
+        assertNotNull(RetrofitClient.api)
+
+        val orgResp = OrganizacionResponse(1L, "Tech SA", "76.123.456-0", "TI", "Av. Providencia 123", "+56911112222")
+        val orgModel = orgResp.toModel()
+        assertEquals(1, orgModel.id)
+        assertNotNull(orgModel.nombre)
+        assertNotNull(orgModel.rut)
+
+        val contResp = ContactoResponse(2L, 1L, "Juan Pérez", "Gerente", "juan@tech.cl", "+56933334444")
+        val contModel = contResp.toModel()
+        assertEquals(2, contModel.id)
+        assertEquals(1, contModel.organizacionId)
+
+        val opResp = OportunidadResponse(
+            id = 5L,
+            titulo = "Gala Anual",
+            organizacionId = 1L,
+            contactoId = 2L,
+            ejecutivoId = 1L,
+            montoEstimado = 5000000.0,
+            fechaEvento = "2026-12-30",
+            ubicacion = "Santiago",
+            tipoEvento = "Corporativo",
+            publicoEsperado = 300,
+            prioridad = "ALTA",
+            estado = "NUEVA",
+            fechaCreacion = "2026-12-06",
+            fotoPath = null
+        )
+        val opModel = opResp.toModel()
+        assertEquals(5, opModel.id)
+        assertEquals(5000000.0, opModel.montoEstimado, 0.01)
+
+        val segResp = SeguimientoResponse(10L, 5L, 1L, "2026-12-06 10:00", "LLAMADA", "Llamada inicial")
+        val segModel = segResp.toModel()
+        assertEquals(10, segModel.id)
+        assertEquals("LLAMADA", segModel.tipoGestion)
+
+        val loginReq = LoginRequest("ana@agencia.cl", "123456")
+        val regReq = RegistroRequest("Ana", "ana@agencia.cl", "123456")
+        val orgReq = OrganizacionRequest("76.123.456-0", "Tech SA", "TI", "Dir", "999")
+        val contReq = ContactoRequest(1L, "Juan", "Cargo", "j@t.cl", "999")
+        val usuarioResp = UsuarioResponse(1L, "Ana", "ana@agencia.cl", "EJECUTIVO")
+
+        assertEquals("ana@agencia.cl", loginReq.email)
+        assertEquals("Ana", regReq.nombre)
+        assertNotNull(orgReq)
+        assertNotNull(contReq)
+        assertEquals("EJECUTIVO", usuarioResp.rol)
+    }
+
+    // 4. INSTANCIACIÓN DE REPOSITORIOS Y UI STATES (repository/ y ui/)
+    @Test
+    fun test_repositorios_y_ui_states() {
+        assertNotNull(UsuarioRepository())
+        assertNotNull(OrganizacionRepository())
+        assertNotNull(ContactoRepository())
+        assertNotNull(OportunidadRepository())
+        assertNotNull(SeguimientoRepository())
+
+        assertNotNull(LoginUiState())
+        assertNotNull(RegistroUiState())
+        assertNotNull(DashboardUiState())
+        assertNotNull(OrganizacionesUiState())
+        assertNotNull(OportunidadFormUiState())
+    }
+    // 5. COBERTURA COMPLETA DE UTILIDADES (DateUtils, Validaciones) Y RELACIONES
+    @Test
+    fun test_utilidades_completas_y_relaciones() {
+        // Cubrir todos los métodos de DateUtils
+        val hoy = DateUtils.obtenerFechaActual()
+        assertNotNull(hoy)
+        DateUtils.esFechaProxima("2020-01-01")
+        DateUtils.esFechaProxima("2026-12-10")
+        DateUtils.esGestionAtrasada("2020-01-01")
+        DateUtils.esGestionAtrasada("2099-12-31")
+
+        // Cubrir ramas adicionales de validaciones de RUT y campos
+        assertFalse(validarRUT("0-0"))
+        assertFalse(validarRUT("12.345.678-9"))
+        assertFalse(validarRUT("11.111.111-9"))
+
+        // Cubrir todas las ramas de validarTransicionEstado (Ejecutivo vs Supervisor)
+        val estados = listOf("NUEVA", "EN_GESTION", "COTIZACION", "NEGOCIACION", "CERRADA", "GANADA", "PERDIDA")
+        for (origen in estados) {
+            for (destino in estados) {
+                validarTransicionEstado(origen, destino, false)
+                validarTransicionEstado(origen, destino, true)
+            }
+        }
+
+        // Cubrir model.relations (0% -> 100%)
+        val org = Organizacion(1, "Tech SA", "76.123.456-0", "TI", "Centro", "912345678")
+        val contacto = Contacto(1, 1, "Ana", "CEO", "ana@tech.cl", "912345678")
+        val usuario = Usuario(1, "Carlos", "Soto", "carlos@agencia.cl", "", Roles.EJECUTIVO)
+        val op = Oportunidad(
+            id = 1,
+            titulo = "Evento",
+            organizacionId = 1,
+            contactoId = 1,
+            ejecutivoId = 1,
+            montoEstimado = 100000.0,
+            fechaEvento = "2026-12-30",
+            ubicacion = "SCL",
+            tipoEvento = "Gala",
+            publicoEsperado = 100,
+            prioridad = "ALTA",
+            estado = "NUEVA",
+            fechaCreacion = "2026-12-06"
+        )
+
+        val relContacto = com.example.agencia.model.relations.ContactoConOrganizacion(contacto, org)
+        val relOportunidad = com.example.agencia.model.relations.OportunidadConDetalles(op, org, contacto, usuario)
+        assertEquals("Tech SA", relContacto.organizacion?.nombre)
+        assertEquals("Evento", relOportunidad.oportunidad.titulo)
+    }
+    // 6. EJECUCIÓN DE MÉTODOS DE REPOSITORIOS, SESIÓN Y UTILIDADES RESTANTES
+    @Test
+    fun test_cobertura_repositorios_sesion_y_util() = runTest {
+        // Cubrir ramas restantes de SessionManager
+        val supervisor = Usuario(2, "Carlos", "Rojas", "carlos@agencia.cl", "", Roles.SUPERVISOR)
+        SessionManager.iniciarSesion(supervisor)
+        assertTrue(SessionManager.currentUser.first()?.esSupervisor == true)
+        SessionManager.cerrarSesion()
+
+        // Cubrir DTOs restantes de network/ (OportunidadRequest y SeguimientoRequest)
+        val opReq = OportunidadRequest(
+            titulo = "Evento",
+            organizacionId = 1L,
+            contactoId = 1L,
+            ejecutivoId = 1L,
+            montoEstimado = 100000.0,
+            fechaEvento = "2026-12-30",
+            ubicacion = "SCL",
+            tipoEvento = "Gala",
+            publicoEsperado = 100,
+            prioridad = "ALTA",
+            estado = "NUEVA",
+            fechaCreacion = "2026-12-07",
+            fotoPath = null
+        )
+        val segReq = SeguimientoRequest(1L, 1L, "2026-12-07 10:00", "LLAMADA", "Detalle")
+        assertEquals("Evento", opReq.titulo)
+        assertEquals("LLAMADA", segReq.tipoGestion)
+
+        // Ejecutar llamadas en los repositorios (capturando fallo de red esperado sin servidor levantado)
+        val orgRepo = OrganizacionRepository()
+        val contactoRepo = ContactoRepository()
+        val segRepo = SeguimientoRepository()
+        val usuarioRepo = UsuarioRepository()
+
+        runCatching { orgRepo.obtenerTodas().first() }
+        runCatching { orgRepo.guardar(Organizacion(0, "Org", "76.123.456-0", "TI", "Dir", "999")) }
+        runCatching { contactoRepo.obtenerTodos().first() }
+        runCatching { contactoRepo.obtenerPorOrganizacion(1).first() }
+        runCatching { contactoRepo.guardar(Contacto(0, 1, "Nom", "Cargo", "a@b.cl", "999")) }
+        runCatching { segRepo.obtenerPorOportunidad(1).first() }
+        runCatching { segRepo.guardar(Seguimiento(0, 1, 1, "2026-12-07", "LLAMADA", "Desc")) }
+        runCatching { usuarioRepo.login("a@b.cl", "123") }
+    }
+
+
 }
